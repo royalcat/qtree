@@ -16,25 +16,25 @@ func init() {
 
 func TestGeoIndex(t *testing.T) {
 	t.Run("BenchVarious", func(t *testing.T) {
-		geoindex.Tests.TestBenchVarious(t, &QTree{}, 1000000)
+		geoindex.Tests.TestBenchVarious(t, &QTree[any]{}, 1000000)
 	})
 	t.Run("RandomRects", func(t *testing.T) {
-		geoindex.Tests.TestRandomRects(t, &QTree{}, 10000)
+		geoindex.Tests.TestRandomRects(t, &QTree[any]{}, 10000)
 	})
 	t.Run("RandomPoints", func(t *testing.T) {
-		geoindex.Tests.TestRandomPoints(t, &QTree{}, 10000)
+		geoindex.Tests.TestRandomPoints(t, &QTree[any]{}, 10000)
 	})
 	t.Run("ZeroPoints", func(t *testing.T) {
-		geoindex.Tests.TestZeroPoints(t, &QTree{})
+		geoindex.Tests.TestZeroPoints(t, &QTree[any]{})
 	})
 	t.Run("CitiesSVG", func(t *testing.T) {
-		geoindex.Tests.TestCitiesSVG(t, &QTree{})
+		geoindex.Tests.TestCitiesSVG(t, &QTree[any]{})
 	})
 	t.Run("RandomSVG", func(t *testing.T) {
-		geoindex.Tests.TestRandomSVG(t, &QTree{})
+		geoindex.Tests.TestRandomSVG(t, &QTree[any]{})
 	})
 }
 
 func BenchmarkRandomInsert(b *testing.B) {
-	geoindex.Tests.BenchmarkRandomInsert(b, &QTree{})
+	geoindex.Tests.BenchmarkRandomInsert(b, &QTree[any]{})
 }

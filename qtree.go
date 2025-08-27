@@ -10,40 +10,40 @@ const minEntries = maxEntries * 40 / 100
 const maxLevel = 16
 
 // QTree ...
-type QTree struct {
+type QTree[D comparable] struct {
 	init bool
 	min  [2]float64
 	max  [2]float64
-	root node
+	root node[D]
 }
 
 // New creates a new QuadTree
-func New(min, max [2]float64) *QTree {
-	return &QTree{min: min, max: max, init: true}
+func New[D comparable](min, max [2]float64) *QTree[D] {
+	return &QTree[D]{min: min, max: max, init: true}
 }
 
-var _ geoindex.Interface = &QTree{}
+var _ geoindex.Interface = &QTree[any]{}
 
 // Insert an item into the structure
-func (tr *QTree) Insert(min [2]float64, max [2]float64, data interface{}) {
+func (tr *QTree[D]) Insert(min [2]float64, max [2]float64, data D) {
 	if !tr.init {
-		*tr = *New([2]float64{-180, -90}, [2]float64{180, 90})
+		*tr = *New[D]([2]float64{-180, -90}, [2]float64{180, 90})
 	}
-	tr.root.insert(tr.min, tr.max, 1, entry{min, max, data})
+	tr.root.insert(tr.min, tr.max, 1, entry[D]{min, max, data})
 }
 
-type entry struct {
+type entry[D any] struct {
 	min, max [2]float64
-	data     interface{}
+	data     D
 }
 
-type node struct {
+type node[D comparable] struct {
 	count   int
-	entries []entry
-	quads   *[4]node
+	entries []entry[D]
+	quads   *[4]node[D]
 }
 
-func (n *node) insert(min, max [2]float64, level int, e entry) {
+func (n *node[D]) insert(min, max [2]float64, level int, e entry[D]) {
 	if n.quads == nil {
 		if level != maxLevel && len(n.entries) == maxEntries {
 			n.split(min, max, level)
@@ -62,9 +62,9 @@ func (n *node) insert(min, max [2]float64, level int, e entry) {
 	n.count++
 }
 
-func (n *node) split(min, max [2]float64, level int) {
+func (n *node[D]) split(min, max [2]float64, level int) {
 	entries := n.entries
-	n.quads = new([4]node)
+	n.quads = new([4]node[D])
 	n.entries = nil
 	n.count = 0
 	for _, e := range entries {
@@ -72,7 +72,7 @@ func (n *node) split(min, max [2]float64, level int) {
 	}
 }
 
-func (n *node) join() {
+func (n *node[D]) join() {
 	n.entries = append(n.entries, n.quads[0].entries...)
 	n.entries = append(n.entries, n.quads[1].entries...)
 	n.entries = append(n.entries, n.quads[2].entries...)
@@ -80,11 +80,11 @@ func (n *node) join() {
 	n.quads = nil
 }
 
-func (n *node) delete(min, max [2]float64, e entry) bool {
+func (n *node[D]) delete(min, max [2]float64, e entry[D]) bool {
 	for i := 0; i < len(n.entries); i++ {
 		if n.entries[i].data == e.data {
 			n.entries[i] = n.entries[len(n.entries)-1]
-			n.entries[len(n.entries)-1] = entry{}
+			n.entries[len(n.entries)-1] = entry[D]{}
 			n.entries = n.entries[:len(n.entries)-1]
 			n.count--
 			return true
@@ -105,9 +105,9 @@ func (n *node) delete(min, max [2]float64, e entry) bool {
 	return false
 }
 
-func (n *node) search(
+func (n *node[D]) search(
 	min, max [2]float64, tmin, tmax [2]float64,
-	iter func(min, max [2]float64, data interface{}) bool,
+	iter func(min, max [2]float64, data D) bool,
 ) bool {
 	for _, e := range n.entries {
 		if intersects(tmin, tmax, e.min, e.max) {
@@ -149,8 +149,8 @@ func (n *node) search(
 	return true
 }
 
-func (n *node) scan(
-	iter func(min, max [2]float64, data interface{}) bool,
+func (n *node[D]) scan(
+	iter func(min, max [2]float64, data D) bool,
 ) bool {
 	for _, e := range n.entries {
 		if !iter(e.min, e.max, e.data) {
@@ -175,28 +175,28 @@ func (n *node) scan(
 }
 
 // Delete an item from the structure
-func (tr *QTree) Delete(min, max [2]float64, data interface{}) {
+func (tr *QTree[D]) Delete(min, max [2]float64, data D) {
 	if !tr.init {
 		return
 	}
-	tr.root.delete(tr.min, tr.max, entry{min, max, data})
+	tr.root.delete(tr.min, tr.max, entry[D]{min, max, data})
 }
 
 // Replace an item in the structure. This is effectively just a Delete
 // followed by an Insert. But for some structures it may be possible to
 // optimize the operation to avoid multiple passes
-func (tr *QTree) Replace(
-	oldMin, oldMax [2]float64, oldData interface{},
-	newMin, newMax [2]float64, newData interface{},
+func (tr *QTree[D]) Replace(
+	oldMin, oldMax [2]float64, oldData D,
+	newMin, newMax [2]float64, newData D,
 ) {
 	tr.Delete(oldMin, oldMax, oldData)
 	tr.Insert(newMin, newMax, newData)
 }
 
 // Search the structure for items that intersects the rect param
-func (tr *QTree) Search(
+func (tr *QTree[D]) Search(
 	min, max [2]float64,
-	iter func(min, max [2]float64, data interface{}) bool,
+	iter func(min, max [2]float64, data D) bool,
 ) {
 	if !tr.init {
 		return
@@ -205,17 +205,17 @@ func (tr *QTree) Search(
 }
 
 // Scan iterates through all data in tree in no specified order.
-func (tr *QTree) Scan(iter func(min, max [2]float64, data interface{}) bool) {
+func (tr *QTree[D]) Scan(iter func(min, max [2]float64, data D) bool) {
 	tr.root.scan(iter)
 }
 
 // Len returns the number of items in tree
-func (tr *QTree) Len() int {
+func (tr *QTree[D]) Len() int {
 	return tr.root.count
 }
 
 // Bounds returns the minimum bounding box
-func (tr *QTree) Bounds() (min, max [2]float64) {
+func (tr *QTree[D]) Bounds() (min, max [2]float64) {
 	if !tr.init {
 		return min, max
 	}
@@ -226,16 +226,16 @@ func (tr *QTree) Bounds() (min, max [2]float64) {
 	return [2]float64{minX, minY}, [2]float64{maxX, maxY}
 }
 
-type rnode struct {
+type rnode[D comparable] struct {
 	min, max [2]float64
-	node     *node
+	node     *node[D]
 }
 
 // Children returns all children for parent node. If parent node is nil
 // then the root nodes should be returned.
 // The reuse buffer is an empty length slice that can optionally be used
 // to avoid extra allocations.
-func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
+func (tr *QTree[D]) Children(parent interface{}, reuse []child.Child) (
 	children []child.Child,
 ) {
 	children = reuse[:0]
@@ -245,14 +245,14 @@ func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
 			children = append(children, child.Child{
 				Min:  tr.min,
 				Max:  tr.max,
-				Data: &rnode{tr.min, tr.max, &tr.root},
+				Data: &rnode[D]{tr.min, tr.max, &tr.root},
 				Item: false,
 			})
 		}
 	} else {
 		// fill with child items
 		switch n := parent.(type) {
-		case *rnode:
+		case *rnode[D]:
 			if n.node.quads == nil {
 				// leaf
 				for _, e := range n.node.entries {
@@ -279,7 +279,7 @@ func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
 				children = append(children, child.Child{
 					Min:  qmin,
 					Max:  qmax,
-					Data: &rnode{qmin, qmax, &n.node.quads[0]},
+					Data: &rnode[D]{qmin, qmax, &n.node.quads[0]},
 					Item: false,
 				})
 			}
@@ -288,7 +288,7 @@ func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
 				children = append(children, child.Child{
 					Min:  qmin,
 					Max:  qmax,
-					Data: &rnode{qmin, qmax, &n.node.quads[1]},
+					Data: &rnode[D]{qmin, qmax, &n.node.quads[1]},
 					Item: false,
 				})
 			}
@@ -297,7 +297,7 @@ func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
 				children = append(children, child.Child{
 					Min:  qmin,
 					Max:  qmax,
-					Data: &rnode{qmin, qmax, &n.node.quads[2]},
+					Data: &rnode[D]{qmin, qmax, &n.node.quads[2]},
 					Item: false,
 				})
 			}
@@ -306,11 +306,11 @@ func (tr *QTree) Children(parent interface{}, reuse []child.Child) (
 				children = append(children, child.Child{
 					Min:  qmin,
 					Max:  qmax,
-					Data: &rnode{qmin, qmax, &n.node.quads[3]},
+					Data: &rnode[D]{qmin, qmax, &n.node.quads[3]},
 					Item: false,
 				})
 			}
-		case []entry:
+		case []entry[D]:
 			for _, e := range n {
 				children = append(children, child.Child{
 					Min:  e.min,
@@ -379,7 +379,7 @@ func q3(min, max [2]float64) ([2]float64, [2]float64) {
 	return q3min(min, max), q3max(min, max)
 }
 
-func choose(min, max [2]float64, e entry) (qmin, qmax [2]float64, quad int) {
+func choose[D comparable](min, max [2]float64, e entry[D]) (qmin, qmax [2]float64, quad int) {
 	if qmin, qmax = q0(min, max); contains(qmin, qmax, e.min, e.max) {
 		return qmin, qmax, 0
 	}
@@ -395,7 +395,7 @@ func choose(min, max [2]float64, e entry) (qmin, qmax [2]float64, quad int) {
 	return qmin, qmax, -1
 }
 
-func (n *node) min(min, max [2]float64, axis int, v float64, set bool) (
+func (n *node[D]) min(min, max [2]float64, axis int, v float64, set bool) (
 	float64, bool,
 ) {
 	for _, e := range n.entries {
@@ -421,7 +421,7 @@ func (n *node) min(min, max [2]float64, axis int, v float64, set bool) (
 	return v, set
 }
 
-func (n *node) max(min, max [2]float64, axis int, v float64, set bool) (
+func (n *node[D]) max(min, max [2]float64, axis int, v float64, set bool) (
 	float64, bool,
 ) {
 	for _, e := range n.entries {
